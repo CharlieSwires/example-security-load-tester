@@ -48,7 +48,26 @@ final class LoadEngine {
         try {
             VirtualUserClient client = new VirtualUserClient(config.baseUrl());
             if (!config.username().isBlank()) {
-                VirtualUserClient.LoginResult result = client.login(config.username(), config.password());
+                long loginStart = System.nanoTime();
+                VirtualUserClient.LoginResult result;
+                try {
+                    result = client.login(config.username(), config.password());
+                    sink.accept(new LoadSample(
+                            System.currentTimeMillis(),
+                            "/api/login",
+                            result.status(),
+                            Duration.ofNanos(System.nanoTime() - loginStart).toMillis(),
+                            null));
+                } catch (Exception e) {
+                    sink.accept(new LoadSample(
+                            System.currentTimeMillis(),
+                            "/api/login",
+                            0,
+                            Duration.ofNanos(System.nanoTime() - loginStart).toMillis(),
+                            e.getClass().getSimpleName() + ": " + e.getMessage()));
+                    log.accept("User " + number + ": login transport failure: " + e.getMessage());
+                    return;
+                }
                 if (result.mfaRequired()) { log.accept("User " + number + ": MFA required; use a dedicated non-MFA test account."); return; }
                 if (result.status() != 200) { log.accept("User " + number + ": login returned HTTP " + result.status()); return; }
             }
